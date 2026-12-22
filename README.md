@@ -2,8 +2,6 @@
 
 A NEMESIS package that displays turn-by-turn navigation directions on the instrument cluster via wired CarPlay.
 
-Show the next turn and distance on the instrument cluster with wired CarPlay.
-
 Android Auto support is Work In Progress.
 
 ## Compatibility
@@ -12,7 +10,7 @@ Requires [NEMESIS](https://github.com/xwtk/hmg_nemesis) 1.17.4 or newer.
 
 Cars with factory wi-fi capability are unsupported. Please use [projection.turn-by-turn](https://github.com/xwtk/projection.turn-by-turn)
 
-This doesn't work if following packages are installed:
+This package also conflicts with the following packages and doesn't work if they are installed:
 - `projection.turn-by-turn`
 - `projection.carplay-aa`
 - `enhanced.projection`
