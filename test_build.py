@@ -67,7 +67,7 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), (SOURCES / TBT / path.relative_to(porter)).read_bytes())
 
         for app, digest in (
-            ("HKMC_DiPO", "77848ad2a8ec00557c71aaf3963e2a06d30a61870624e1db0cb8ce8e8f611aec"),
+            ("HKMC_DiPO", "a956049cced089aabb38bcb03fc93b34245a0c355392a51355e7f8624526d507"),
             ("HKMC_Navi_ExSL", "337cae9142646cf8b82a0fdce7e564bd4cb8a2fd2a23ba27279ac0dc2bab8034"),
         ):
             delta = (porter / f"delta/{app}.delta").read_bytes()
@@ -97,6 +97,17 @@ class BuildTests(unittest.TestCase):
         self.assertIn("->cT()Z", method)
         self.assertIn("->sProjGuiding:Z", method)
         self.assertIn("->sOwnRoute:Z", method)
+
+    def test_clear_route_sends_end_of_guidance(self):
+        self.build()
+        dipo = (self.out / "files/porter/delta/HKMC_DiPO.delta").read_text()
+        clear = dipo.split(".method private clearRoute()V\n")[1].split(".end method")[0]
+        send = "invoke-virtual/range {v0 .. v9}, Lcom/hkmc/cluster/NavigationCluster;->updateTBTInfo(IIFFIIIII)V"
+        self.assertEqual(clear.count(send), 1)
+        args = [line.strip().split(" ", 1)[1] for line in clear.split(send)[0].splitlines()
+                if line.strip().startswith("const/")]
+        frame = (8, 0, 0, 0, -1, 0, 0, 0, -1)
+        self.assertEqual(args, [f"v{i}, {value:#x}" for i, value in enumerate(frame, 1)])
 
     def test_disconnect_must_be_in_each_stock_callback(self):
         data = (SOURCES / TBT / "delta/HKMC_DiPO.delta").read_bytes()
