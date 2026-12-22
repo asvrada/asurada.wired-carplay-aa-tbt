@@ -1,4 +1,8 @@
-# Wired CarPlay & Android Auto TBT
+# Deprecated: Wired CarPlay & Android Auto TBT
+
+USE [projection.turn-by-turn](https://github.com/xwtk/projection.turn-by-turn) INSTEAD.
+
+---
 
 A NEMESIS package that displays turn-by-turn navigation directions on the instrument cluster via wired CarPlay.
 
