@@ -98,6 +98,17 @@ class BuildTests(unittest.TestCase):
         self.assertIn("->sProjGuiding:Z", method)
         self.assertIn("->sOwnRoute:Z", method)
 
+    def test_clear_route_sends_end_of_guidance(self):
+        self.build()
+        dipo = (self.out / "files/porter/delta/HKMC_DiPO.delta").read_text()
+        clear = dipo.split(".method private clearRoute()V\n")[1].split(".end method")[0]
+        send = "invoke-virtual/range {v0 .. v9}, Lcom/hkmc/cluster/NavigationCluster;->updateTBTInfo(IIFFIIIII)V"
+        self.assertEqual(clear.count(send), 1)
+        args = [line.strip().split(" ", 1)[1] for line in clear.split(send)[0].splitlines()
+                if line.strip().startswith("const/")]
+        frame = (8, 0, 0, 0, -1, 0, 0, 0, -1)
+        self.assertEqual(args, [f"v{i}, {value:#x}" for i, value in enumerate(frame, 1)])
+
     def test_disconnect_must_be_in_each_stock_callback(self):
         data = (SOURCES / TBT / "delta/HKMC_DiPO.delta").read_bytes()
         donor = (SOURCES / BASE / "delta/HKMC_DiPO.delta").read_bytes()
