@@ -8,7 +8,7 @@ Android Auto support is Work In Progress.
 
 Requires NEMESIS 1.17.4 or newer.
 
-This doesn't work if your car supports wireless CarPlay or Android Auto.
+Cars with factory wi-fi capability are unsupported. Please use [projection.turn-by-turn](https://github.com/xwtk/projection.turn-by-turn)
 
 This doesn't work if following packages are installed:
 - `projection.turn-by-turn`

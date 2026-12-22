@@ -50,7 +50,12 @@ class DescriptorTest(unittest.TestCase):
             livepatch.parent.mkdir()
             livepatch.write_text("""#!/bin/sh
 echo "$@" >> calls
-[ "$2" != "$FAIL" ]
+[ "$2" != "$FAIL" ] || exit 1
+case "$2" in
+    */HKMC_DiPO.odex) printf '%040d\\n' 1 ;;
+    */Iap2ServerApp.odex) printf '%040d\\n' 2 ;;
+    */HKMC_Navi_ExSL.odex) printf '%040d\\n' 3 ;;
+esac
 """)
             livepatch.chmod(0o755)
             calls = Path(tmp) / "calls"
@@ -58,6 +63,8 @@ echo "$@" >> calls
             result = subprocess.run(["/bin/sh", hook], cwd=tmp, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertCountEqual(calls.read_text().splitlines(), [f"dexsig {t}" for t in targets])
+            self.assertCountEqual(result.stdout.splitlines(),
+                                  [f"{app}.odex dexsig={i:040d}" for i, (app, _) in enumerate(APPS, 1)])
             for target in targets:
                 with self.subTest(target=target):
                     result = subprocess.run(["/bin/sh", hook], cwd=tmp, env={"FAIL": target},

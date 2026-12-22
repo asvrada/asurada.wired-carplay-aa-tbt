@@ -1,6 +1,6 @@
 """Stage the wired CarPlay LivePatch package for NEMESIS.
 
-Verify the upstream files in 3rdparty/ against their pinned hashes and
+Verify clean checkouts at the commits pinned by this repository and
 adapt the DiPO and navigation patches for USB CarPlay. Run ./build.sh
 to build a USB release in build/release/.
 """
@@ -8,44 +8,52 @@ to build a USB release in build/release/.
 import argparse
 import hashlib
 import os
-import wired
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import wired
+
 ROOT = Path(__file__).resolve().parent
 TBT = Path("projection.turn-by-turn")
-PORTER = TBT / "files/porter"
-BASE = Path("projection.carplay-aa/files/porter")
+BASE = Path("projection.carplay-aa")
+PORTER = Path("files/porter")
 DIPO = "delta/HKMC_DiPO.delta"
 NAVI = "delta/HKMC_Navi_ExSL.delta"
-BASE_SHA256 = "3d0582370fc2b384fc4e55d2213b1e930f373b53e180f1cfc1059689231e30d1"
-LIVEPATCH_SHA256 = "0ecbd61788b503e1c3b43286bd853cc53847ebfc50f0ad6be3163709e97bbce3"
 EXECUTABLES = ("scripts/pre.sh", "bin/livepatch")
-SHA256 = {
-    "delta/HKMC_DiPO.delta": "7944a826b4b91d651dfa1e7ef130151f353349cc32dff257efdc9f6198d5dbcd",
-    "fp/HKMC_DiPO.ids": "1e779f815922854aaf70ab03fe9bb6d3fd70971ae19b20265478a6656ff96448",
-    "fp/HKMC_DiPO.zip": "cad720fc207845bdbe21e4a202db49e31fee610a78275ec66d7c7759dd3683c3",
-    "ref/HKMC_DiPO.res": "129cdda4f94868a1e56273daf419c2a039abf28a2fdbe672cdb4fcb664e823af",
-    "delta/HKMC_Navi_ExSL.delta": "bd2d7a002d96b7dc84f1faa2fc29ec1008c5f26597a0c6befed8216d20e4bfda",
-    "fp/HKMC_Navi_ExSL.ids": "84722d17e872aee587f9373f5b4cbd2198fdf86ceddb765561cceb7ea8c2e122",
-    "fp/HKMC_Navi_ExSL.zip": "fd0d277b3063d98cce4a41be5c371a79312b79c6cd9ae8b82a9993941c34e02b",
-    "ref/HKMC_Navi_ExSL.res": "35c16c0156d2a3cbf7f014d628a53e699dfb8652856f9430b16d13761c3eb280",
-    "overrides/HKMC_Navi_ExSL/6c8553cdf51d0424.smali": "7f91b6becc99774cd93320362391926dacf23e2035ac8ecfe1fabcdc91d3361a",
-    "overrides/HKMC_Navi_ExSL/7c5f6998c147cd66.smali": "5bd612623cf0aa94c5da29227428244eef7a8a59a5f9e086dbf71bd61cb5d60c",
-    "overrides/HKMC_Navi_ExSL/e7cd7fc28c86d8db.smali": "6be764a762a21db2a65ec012f7475f9e5f8bdfe6c19981f57c15319109d3a270",
-    "delta/Iap2ServerApp.delta": "740768a10bf0ad5bc449374b098eea95fc72d512f25b496a00352758a35d6a54",
-    "fp/Iap2ServerApp.ids": "1fdf7fc6267d4e2829a2e6fae0a8339677a8eb8760c6b4a8464bd322cabe2ca0",
-    "fp/Iap2ServerApp.zip": "a679299420087273089273cf1ca502beea558d2fa3864d1f6800b50e2e293c8c",
-    "ref/Iap2ServerApp.res": "02fb8907272b80a5a360484ddefec5f2b8f8407b92502f9d35eb4775d172fb3d",
-}
+APPS = ("HKMC_DiPO", "HKMC_Navi_ExSL", "Iap2ServerApp")
+OVERRIDES = ("6c8553cdf51d0424", "7c5f6998c147cd66", "e7cd7fc28c86d8db")
 
 
-def checked(path, digest):
+def git(repo, *args):
+    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(f"Git check failed for {repo}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def check_checkout(repo):
+    if repo.is_symlink() or not (repo / ".git").exists():
+        raise ValueError(f"Missing checkout at {repo}. Run git submodule update --init --recursive")
+    entry = git(ROOT, "ls-tree", "HEAD:3rdparty", repo.name).split()
+    if entry[:2] != ["160000", "commit"]:
+        raise ValueError(f"No submodule pin for {repo.name} in HEAD")
+    if git(repo, "rev-parse", "HEAD") != entry[2]:
+        raise ValueError(f"Expected {repo} at {entry[2]}. Run git submodule update --init --recursive")
+    changes = git(repo, "status", "--porcelain", "--untracked-files=all")
+    if changes:
+        raise ValueError(f"Uncommitted changes in {repo}\n{changes}")
+
+
+def read_source(repo, relative):
+    path = repo / relative
     if path.resolve() != path or not path.is_file():
         raise ValueError(f"Expected a regular source file without symlinks at {path}")
     data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"SHA-256 mismatch for {path}")
+    pinned = subprocess.run(["git", "-C", repo, "cat-file", "blob", f"HEAD:{relative}"],
+                            capture_output=True)
+    if pinned.returncode or hashlib.sha256(data).digest() != hashlib.sha256(pinned.stdout).digest():
+        raise ValueError(f"SHA-256 mismatch or missing pinned source for {path}")
     return data
 
 
@@ -56,8 +64,11 @@ def replace_once(data, old, new):
 
 
 def prepare(sources):
-    files = {key: checked(sources / PORTER / key, pin) for key, pin in SHA256.items()}
-    donor = checked(sources / BASE / DIPO, BASE_SHA256)
+    keys = [f"{folder}/{app}.{ext}" for app in APPS
+            for folder, ext in (("delta", "delta"), ("fp", "ids"), ("fp", "zip"), ("ref", "res"))]
+    keys.extend(f"overrides/HKMC_Navi_ExSL/{name}.smali" for name in OVERRIDES)
+    files = {key: read_source(sources / TBT, PORTER / key) for key in keys}
+    donor = read_source(sources / BASE, PORTER / DIPO)
     owner = donor.split(b"C Lcom/daudio/app/dipo/e/u;\n", 1)[1].split(b"\nE\n", 1)[0]
     field = owner.rsplit(b".end method\n", 1)[-1]
     if field != b"F mSess:Z 1\n.field private mSess:Z":
@@ -75,10 +86,10 @@ def prepare(sources):
     if length != 51 or b"cV()Z" in navi or body.count(b"->cT()Z") != 1:
         raise ValueError("Unexpected Navi projectionRoute method")
     files[NAVI] = replace_once(navi, header, f"A projectionRoute()Z {length}\n".encode())
-    files[DIPO] = wired.standalone(wired.session(files[DIPO], donor))
+    files[DIPO] = wired.standalone(wired.session(files[DIPO], donor, files["fp/HKMC_DiPO.zip"]))
     files[NAVI] = wired.standalone(files[NAVI])
-    result = {Path("files/porter") / key: value for key, value in files.items()}
-    result[Path("bin/livepatch")] = checked(sources / TBT / "bin/livepatch", LIVEPATCH_SHA256)
+    result = {PORTER / key: value for key, value in files.items()}
+    result[Path("bin/livepatch")] = read_source(sources / TBT, "bin/livepatch")
     result[Path("NEMESIS.data")] = (ROOT / "NEMESIS.data.in").read_bytes()
     result[Path("scripts/pre.sh")] = (ROOT / "scripts/pre.sh").read_bytes()
     return result
@@ -87,13 +98,12 @@ def prepare(sources):
 def stage(sources, out):
     sources = sources.resolve()
     target = out.resolve()
-    repos = {sources / p.parts[0] for p in (BASE, TBT)}
-    if out.is_symlink() or repos.intersection((target, *target.parents)):
+    tools = (ROOT / "3rdparty").resolve()
+    repos = (sources / TBT, sources / BASE, tools / "projection-tools", tools / "hmg_nemesis")
+    if out.is_symlink() or any(repo == target or repo in target.parents for repo in repos):
         raise ValueError(f"Unsafe output path {out}")
-    if sources == ROOT / "3rdparty":
-        for path in (PORTER, BASE):
-            if not (sources / path).is_dir():
-                raise ValueError(f"Missing {sources / path}. Run git submodule update --init --recursive")
+    for repo in repos:
+        check_checkout(repo)
     files = prepare(sources)
     if out.exists() and any(out.iterdir()):
         paths = {p.relative_to(out) for p in out.rglob("*")}

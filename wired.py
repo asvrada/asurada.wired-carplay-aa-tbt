@@ -1,9 +1,12 @@
-"""Adapt upstream patch data to the CN7N23 wired CarPlay service.
+"""Adapt upstream patch data for wired CarPlay.
 
 The build calls standalone() to enable guidance with the car's distance
 units. It calls session() to track wired starts and clear session state
 on failure or disconnect. Both functions return modified patch bytes.
 """
+
+from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 
 GATE = b""".class public final Lepp/Gate;
 .super Ljava/lang/Object;
@@ -32,9 +35,24 @@ def standalone(data):
     return result
 
 
-def session(data, donor):
-    # Keep only stock method anchors from the base pack. Finalization and iAP2
-    # disconnect already call e/u.disconnected() on this specific firmware.
+def disconnect_refs(fingerprints, transport):
+    callbacks = ((b"Lcom/daudio/app/dipo/e/m;", b"onSessionFinalized(" + transport + b")V"),
+                 (b"Lcom/daudio/app/dipo/e/a;", b"disconnected(I)V"))
+    try:
+        with ZipFile(BytesIO(fingerprints)) as archive:
+            for cls, method in callbacks:
+                stock = archive.read(cls[1:-1].decode() + ".smali")
+                header = b"\n.method public final " + method + b"\n"
+                body, end, _ = stock.partition(header)[2].partition(b"\n.end method")
+                if not end or b"    Lcom/daudio/app/dipo/e/u;->disconnected()V" not in body.splitlines():
+                    raise ValueError(f"Expected DiPO disconnect in {cls.decode()}->{method.decode()}")
+                yield b"D " + cls
+                yield b"R " + cls + b" " + method
+    except (BadZipFile, KeyError) as error:
+        raise ValueError(f"Invalid DiPO fingerprint archive: {error}") from error
+
+
+def session(data, donor, fingerprints):
     callback = b"C Lcom/daudio/app/dipo/e/m;\n"
     source = donor.split(callback)[1].split(b"\nE\n")[0]
     transport = b"Lcom/daudio/app/dipo/telechips/CarPlayTransportType;"
@@ -67,7 +85,8 @@ def session(data, donor):
                         b"iput-boolean v0, p0, Lcom/daudio/app/dipo/e/u;->mSess:Z\nmonitor-exit p0\n")
     before, refs = data.split(b"\nD ", 1)
     refs = set((b"D " + refs).strip().split(b"\n"))
-    refs.update([b"D Lcom/daudio/app/dipo/e/m;", b"D Lcom/daudio/app/dipo/e/b;",
+    refs.update(disconnect_refs(fingerprints, transport))
+    refs.update([b"D Lcom/daudio/app/dipo/e/b;",
                  b"D " + transport, b"R " + transport + b" Wired:" + transport,
                  b"R Lcom/daudio/app/dipo/e/m; Q:Lcom/daudio/app/dipo/e/b;",
                  b"R Lcom/daudio/app/dipo/e/b; m(Lcom/daudio/app/dipo/e/b;)" + owner,
