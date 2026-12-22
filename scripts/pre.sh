@@ -5,7 +5,7 @@ for id in carplay.session projection.tbt enhanced.projection enhanced.projection
         exit 2
     fi
 done
-for app in HKMC_DiPO Iap2ServerApp HKMC_Navi_ExSL; do
+for app in HKMC_DiPO Iap2ServerApp HKMC_GPM HKMC_Navi_ExSL; do
     if ! sig=$(./bin/livepatch dexsig "/system/app/$app.odex" 2>/dev/null); then
         echo "$app.odex missing or not an odex"
         exit 3

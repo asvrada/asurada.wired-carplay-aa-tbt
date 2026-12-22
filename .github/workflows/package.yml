@@ -50,16 +50,23 @@ jobs:
       - name: Verify release checksums
         working-directory: build/release
         run: sha256sum -c sha256sums.txt
-      - name: Check the packaged CarPlay turn map
+      - name: Test Android Auto navigation events
+        run: |
+          cc -O2 -DHOST_TEST 3rdparty/projection.carplay-aa/native/livepatch/nav_bridge.c -o "$RUNNER_TEMP/navhost"
+          "$RUNNER_TEMP/navhost"
+      - name: Check the packaged CarPlay turn map and both HUD adapters
         env:
           ZIP: ${{ steps.build.outputs.zip }}
         run: |
           package="$RUNNER_TEMP/package"
           unzip -q "build/release/$ZIP" -d "$package"
-          mkdir -p "$package/tests"
-          cp 3rdparty/projection.turn-by-turn/tests/check_turn_map.py "$package/tests/"
+          donor=3rdparty/projection.turn-by-turn
+          mkdir -p "$package/tests" "$package/native/ar"
+          cp "$donor"/tests/{check_turn_map,check_ar_hud}.py "$package/tests/"
+          cp "$donor/native/ar/ArHud.java" "$package/native/ar/"
           cd "$package"
           python3 -B tests/check_turn_map.py
+          python3 -B tests/check_ar_hud.py
       - uses: actions/upload-artifact@v4
         id: upload
         with:

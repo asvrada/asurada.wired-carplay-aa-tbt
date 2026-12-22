@@ -1,8 +1,6 @@
 # Wired CarPlay & Android Auto TBT
 
-A NEMESIS package that displays turn-by-turn navigation directions on the instrument cluster via wired CarPlay.
-
-Android Auto support is Work In Progress.
+A NEMESIS package that displays turn-by-turn navigation directions on the instrument cluster via wired CarPlay or Android Auto.
 
 ## Compatibility
 
