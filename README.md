@@ -1,5 +1,7 @@
 # Wired CarPlay & Android Auto TBT
 
+A NEMESIS package that displays turn-by-turn navigation directions on the instrument cluster via wired CarPlay.
+
 Show the next turn and distance on the instrument cluster with wired CarPlay.
 
 Android Auto support is Work In Progress.
@@ -30,8 +32,8 @@ python3 -B -m unittest -q
 
 ## Installation
 
-1. Open **Releases** on GitHub and download `asurada.wired-carplay-aa-tbt-<version>-usb.zip`.
-2. Extract it to the root of a USB drive. You should see `NEMESIS.data` beside `asurada.wired-carplay-aa-tbt-<version>.zip`. Leave the inner ZIP intact.
+1. Open **Releases** on GitHub and download [`asurada.wired-carplay-aa-tbt-0.2.0-usb.zip`](https://github.com/asvrada/asurada.wired-carplay-aa-tbt/releases/download/v0.2.0/asurada.wired-carplay-aa-tbt-0.2.0-usb.zip).
+2. Extract it to the root of a USB drive. You should see `NEMESIS.data` beside `asurada.wired-carplay-aa-tbt-0.2.0.zip`. Leave the inner ZIP intact.
 
 See the [NEMESIS package installation guide](https://github.com/xwtk/hmg_nemesis/wiki/Packages#53-install-on-the-unit) for more details.
 
