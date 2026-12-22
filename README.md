@@ -6,7 +6,7 @@ Android Auto support is Work In Progress.
 
 ## Compatibility
 
-Requires NEMESIS 1.17.4 or newer.
+Requires [NEMESIS](https://github.com/xwtk/hmg_nemesis) 1.17.4 or newer.
 
 Cars with factory wi-fi capability are unsupported. Please use [projection.turn-by-turn](https://github.com/xwtk/projection.turn-by-turn)
 
