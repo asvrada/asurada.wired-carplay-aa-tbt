@@ -1,0 +1,10 @@
+/build/
+/private/
+/.audit/
+__pycache__/
+*.pyc
+*.odex
+*.apk
+*.zip
+NEMESIS-diag-*/
+.DS_Store

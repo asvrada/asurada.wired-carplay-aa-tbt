@@ -1,0 +1,34 @@
+[nemesis]
+version=1.3
+id=asurada.wired-carplay-aa-tbt
+name=Wired CarPlay & Android Auto TBT
+type=application
+package-version=0.2.0
+short-desc="Show wired CarPlay turns on the instrument cluster."
+detailed-desc="Uses the wired USB CarPlay session for turn arrows and distance. Enable automatically. Android Auto support is WIP."
+changelog="Check installed apps with LivePatch across firmware versions."
+os=any
+models=any
+depends=usb-handler@>=1.17.4,!projection.carplay-aa,!projection.turn-by-turn,!enhanced.projection,!enhanced.projection.universal,!carplay.session,!projection.tbt,!wireless.carplay.aa
+preinstall=scripts/pre.sh
+
+[patch.1]
+target=/system/app/HKMC_DiPO.odex
+engine=dex
+app=HKMC_DiPO
+pack=files/porter
+stop=com.daudio.app.dipo
+
+[patch.2]
+target=/system/app/Iap2ServerApp.odex
+engine=dex
+app=Iap2ServerApp
+pack=files/porter
+stop=com.tcc.iap2server
+
+[patch.3]
+target=/system/app/HKMC_Navi_ExSL.odex
+engine=dex
+app=HKMC_Navi_ExSL
+pack=files/porter
+stop=com.mnsoft.navi

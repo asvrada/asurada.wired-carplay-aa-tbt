@@ -1,0 +1,16 @@
+[submodule "3rdparty/projection.carplay-aa"]
+	path = 3rdparty/projection.carplay-aa
+	url = https://github.com/xwtk/projection.carplay-aa.git
+	shallow = true
+[submodule "3rdparty/projection.turn-by-turn"]
+	path = 3rdparty/projection.turn-by-turn
+	url = https://github.com/xwtk/projection.turn-by-turn.git
+	shallow = true
+[submodule "3rdparty/hmg_nemesis"]
+	path = 3rdparty/hmg_nemesis
+	url = https://github.com/xwtk/hmg_nemesis.git
+	shallow = true
+[submodule "3rdparty/projection-tools"]
+	path = 3rdparty/projection-tools
+	url = https://github.com/xwtk/projection-tools.git
+	shallow = true

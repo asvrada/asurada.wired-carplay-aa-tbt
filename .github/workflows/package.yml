@@ -1,0 +1,100 @@
+name: Package
+
+on:
+  pull_request:
+  push:
+    branches: [main, "release/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      zip: ${{ steps.build.outputs.zip }}
+      usb: ${{ steps.bundle.outputs.usb }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install mksh for pkgcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mksh
+      - run: python3 -B -m unittest -q
+      - id: build
+        run: ./build.sh
+      - name: Check the tag against the package version
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          if [[ -z "$VERSION" || "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Expected tag v$VERSION for this package, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - name: Bundle the USB installer
+        id: bundle
+        working-directory: build/release
+        env:
+          PACKAGE_ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          usb="${PACKAGE_ZIP%.zip}-usb.zip"
+          zip -q -0 -T "$usb" "$PACKAGE_ZIP" NEMESIS.data
+          sha256sum -- "$usb" >> sha256sums.txt
+          echo "usb=$usb" >> "$GITHUB_OUTPUT"
+      - name: Verify release checksums
+        working-directory: build/release
+        run: sha256sum -c sha256sums.txt
+      - name: Check the packaged CarPlay turn map
+        env:
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          package="$RUNNER_TEMP/package"
+          unzip -q "build/release/$ZIP" -d "$package"
+          mkdir -p "$package/tests"
+          cp 3rdparty/projection.turn-by-turn/tests/check_turn_map.py "$package/tests/"
+          cd "$package"
+          python3 -B tests/check_turn_map.py
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: ${{ steps.build.outputs.id }}-${{ steps.build.outputs.version }}-${{ github.sha }}
+          path: |
+            build/release/${{ steps.build.outputs.zip }}
+            build/release/${{ steps.bundle.outputs.usb }}
+            build/release/NEMESIS.data
+            build/release/sha256sums.txt
+          retention-days: 14
+
+  release:
+    needs: ci
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.ci.outputs.artifact-id }}
+          merge-multiple: true
+      - run: sha256sum -c sha256sums.txt
+      - name: Publish the verified package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ needs.ci.outputs.zip }}
+          USB: ${{ needs.ci.outputs.usb }}
+        run: |
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::$GITHUB_REF no longer points to the built commit $GITHUB_SHA"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --generate-notes "$ZIP" "$USB" NEMESIS.data sha256sums.txt
