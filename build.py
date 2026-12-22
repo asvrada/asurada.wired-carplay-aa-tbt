@@ -1,7 +1,7 @@
-"""Stage the wired CarPlay LivePatch package for NEMESIS.
+"""Stage the wired CarPlay and Android Auto LivePatch package for NEMESIS.
 
 Verify clean checkouts at the commits pinned by this repository and
-adapt the DiPO and navigation patches for USB CarPlay. Run ./build.sh
+adapt the navigation patches for USB projection. Run ./build.sh
 to build a USB release in build/release/.
 """
 
@@ -20,9 +20,15 @@ BASE = Path("projection.carplay-aa")
 PORTER = Path("files/porter")
 DIPO = "delta/HKMC_DiPO.delta"
 NAVI = "delta/HKMC_Navi_ExSL.delta"
-EXECUTABLES = ("scripts/pre.sh", "bin/livepatch")
-APPS = ("HKMC_DiPO", "HKMC_Navi_ExSL", "Iap2ServerApp")
-OVERRIDES = ("6c8553cdf51d0424", "7c5f6998c147cd66", "e7cd7fc28c86d8db")
+GPM = "delta/HKMC_GPM.delta"
+TOOLS = ("bin/livepatch", "bin/lp-lib")
+EXECUTABLES = ("scripts/pre.sh", *TOOLS)
+OVERRIDES = {
+    "HKMC_DiPO": (),
+    "Iap2ServerApp": (),
+    "HKMC_GPM": ("3b5a30921de0bcb4", "40c2dc4dbca30271", "6637615de193f3a4", "84401f7cbaa1647c"),
+    "HKMC_Navi_ExSL": ("6c8553cdf51d0424", "7c5f6998c147cd66", "e7cd7fc28c86d8db"),
+}
 
 
 def git(repo, *args):
@@ -63,10 +69,27 @@ def replace_once(data, old, new):
     return data.replace(old, new)
 
 
+def end_guidance(data, method):
+    # The LX2 PE cluster uses TBT type 8 to end guidance.
+    header = b".method private " + method + b"()V\n"
+    _, rest = data.split(header)
+    body, _ = rest.split(b".end method", 1)
+    call = (b"    invoke-virtual/range {v0 .. v9}, "
+            b"Lcom/hkmc/cluster/NavigationCluster;->updateTBTInfo(IIFFIIIII)V")
+    frame = b"".join(f"    const/4 v{i}, {value:#x}\n\n".encode()
+                     for i, value in enumerate((0, 0, 0, 0, -1, 0, 0, 0, -1), 1))
+    if method == b"releaseGuidance":
+        frame = b"->mDestName:Ljava/lang/String;\n\n" + frame
+    if body.count(call) != 1 or frame + call not in body:
+        raise ValueError(f"Unexpected updateTBTInfo frame in {method.decode()}")
+    changed = frame.replace(b"const/4 v1, 0x0", b"const/16 v1, 0x8")
+    return replace_once(data, body, body.replace(frame + call, changed + call))
+
+
 def prepare(sources):
-    keys = [f"{folder}/{app}.{ext}" for app in APPS
+    keys = [f"{folder}/{app}.{ext}" for app in OVERRIDES
             for folder, ext in (("delta", "delta"), ("fp", "ids"), ("fp", "zip"), ("ref", "res"))]
-    keys.extend(f"overrides/HKMC_Navi_ExSL/{name}.smali" for name in OVERRIDES)
+    keys.extend(f"overrides/{app}/{name}.smali" for app, names in OVERRIDES.items() for name in names)
     files = {key: read_source(sources / TBT, PORTER / key) for key in keys}
     donor = read_source(sources / BASE, PORTER / DIPO)
     owner = donor.split(b"C Lcom/daudio/app/dipo/e/u;\n", 1)[1].split(b"\nE\n", 1)[0]
@@ -76,30 +99,12 @@ def prepare(sources):
     end = b".field private mNavOn:Z\n"
     files[DIPO] = replace_once(files[DIPO], end + b"E\n", end + field + b"\nE\n")
 
-    # The LX2 PE cluster uses TBT type 8 to end guidance.
-    clear = files[DIPO].partition(b".method private clearRoute()V\n")[2].partition(b".end method")[0]
-    call = (b"    invoke-virtual/range {v0 .. v9}, "
-            b"Lcom/hkmc/cluster/NavigationCluster;->updateTBTInfo(IIFFIIIII)V")
-    if clear.count(call) != 1:
-        raise ValueError("Expected one updateTBTInfo call in DiPO clearRoute")
-    args, rest = clear.split(call)
-    args = replace_once(args, b"    const/4 v1, 0x0\n", b"    const/16 v1, 0x8\n")
-    files[DIPO] = replace_once(files[DIPO], clear, args + call + rest)
-
-    gpm = (b"    invoke-static {}, Lcom/mnsoft/navi/b/i;->cV()Z\n\n"
-           b"    move-result v0\n\n    if-nez v0, :owns\n\n")
-    navi = replace_once(files[NAVI], gpm, b"")
-    navi = replace_once(navi, b"R Lcom/mnsoft/navi/b/i; cV()Z\n", b"")
-    header = b"A projectionRoute()Z 57\n"
-    body = navi.split(header, 1)[1].split(b".end method\n", 1)[0]
-    length = body.count(b"\n") + 1
-    if length != 51 or b"cV()Z" in navi or body.count(b"->cT()Z") != 1:
-        raise ValueError("Unexpected Navi projectionRoute method")
-    files[NAVI] = replace_once(navi, header, f"A projectionRoute()Z {length}\n".encode())
+    files[DIPO] = end_guidance(files[DIPO], b"clearRoute")
     files[DIPO] = wired.standalone(wired.session(files[DIPO], donor, files["fp/HKMC_DiPO.zip"]))
+    files[GPM] = wired.standalone(end_guidance(files[GPM], b"releaseGuidance"), gpm=True)
     files[NAVI] = wired.standalone(files[NAVI])
     result = {PORTER / key: value for key, value in files.items()}
-    result[Path("bin/livepatch")] = read_source(sources / TBT, "bin/livepatch")
+    result.update({Path(path): read_source(sources / TBT, path) for path in TOOLS})
     result[Path("NEMESIS.data")] = (ROOT / "NEMESIS.data.in").read_bytes()
     result[Path("scripts/pre.sh")] = (ROOT / "scripts/pre.sh").read_bytes()
     return result
@@ -145,4 +150,4 @@ if __name__ == "__main__":
         stage(args.sources, args.out)
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    print(f"Staged wired CarPlay package at {args.out}")
+    print(f"Staged wired CarPlay and Android Auto package at {args.out}")

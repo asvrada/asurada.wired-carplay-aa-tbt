@@ -1,4 +1,4 @@
-"""Test how NEMESIS checks the three wired CarPlay targets.
+"""Test how NEMESIS checks the wired projection targets.
 
 Verify package conflicts and run the preinstall hook with a mock
 LivePatch tool. Simulate missing ODEX files and legacy backups.
@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 APPS = (
     ("HKMC_DiPO", "com.daudio.app.dipo"),
     ("Iap2ServerApp", "com.tcc.iap2server"),
+    ("HKMC_GPM", None),
     ("HKMC_Navi_ExSL", "com.mnsoft.navi"),
 )
 
@@ -35,13 +36,19 @@ class DescriptorTest(unittest.TestCase):
             "!projection.tbt", "!wireless.carplay.aa",
         ])
 
-    def test_only_three_dex_targets(self):
-        self.assertCountEqual(self.config.sections(), ["nemesis", "patch.1", "patch.2", "patch.3"])
+    def test_dex_and_receiver_targets(self):
+        self.assertCountEqual(self.config.sections(), ["nemesis", "patch.1", "patch.2",
+                                                        "patch.3", "patch.4", "patch.5"])
         for index, (app, stop) in enumerate(APPS, 1):
-            self.assertEqual(dict(self.config[f"patch.{index}"]), {
-                "target": f"/system/app/{app}.odex", "engine": "dex",
-                "app": app, "pack": "files/porter", "stop": stop,
-            })
+            expected = {"target": f"/system/app/{app}.odex", "engine": "dex",
+                        "app": app, "pack": "files/porter"}
+            if stop:
+                expected["stop"] = stop
+            self.assertEqual(dict(self.config[f"patch.{index}"]), expected)
+        self.assertEqual(dict(self.config["patch.5"]), {
+            "target": "/system/lib/libautoreceiver_infobank.so", "engine": "exec",
+            "tool": "bin/lp-lib", "args": "recv", "stop": "com.daudio.app.dipo",
+        })
 
     def test_preinstall_checks_only_wired_targets(self):
         hook = ROOT / self.package["preinstall"]
@@ -54,7 +61,8 @@ echo "$@" >> calls
 case "$2" in
     */HKMC_DiPO.odex) printf '%040d\\n' 1 ;;
     */Iap2ServerApp.odex) printf '%040d\\n' 2 ;;
-    */HKMC_Navi_ExSL.odex) printf '%040d\\n' 3 ;;
+    */HKMC_GPM.odex) printf '%040d\\n' 3 ;;
+    */HKMC_Navi_ExSL.odex) printf '%040d\\n' 4 ;;
 esac
 """)
             livepatch.chmod(0o755)

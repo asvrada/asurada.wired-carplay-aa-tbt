@@ -1,4 +1,4 @@
-"""Adapt upstream patch data for wired CarPlay.
+"""Adapt upstream patch data for wired CarPlay and Android Auto.
 
 The build calls standalone() to enable guidance with the car's distance
 units. It calls session() to track wired starts and clear session state
@@ -23,14 +23,24 @@ GATE = b""".class public final Lepp/Gate;
 .end method
 """
 
+ROUNDABOUT = b"""
+.method public static cw(ZIII)Z
+    .registers 4
+    return p0
+.end method
+"""
 
-def standalone(data):
+
+def standalone(data, *, gpm=False):
+    gate = GATE + ROUNDABOUT if gpm else GATE
     header = b"N Lepp/Gate; epp/Gate.smali "
     before, block = data.split(header)
     count, rest = block.split(b"\n", 1)
     after = rest.split(b"\n", int(count))[-1]
-    result = before + header + str(GATE.count(b"\n")).encode() + b"\n" + GATE + after
-    if b"/data/nemesis/epp" in result or b"->cw(" in result:
+    result = before + header + str(gate.count(b"\n")).encode() + b"\n" + gate + after
+    if gpm and result.count(b"Lepp/Gate;->cw(ZIII)Z") != 1:
+        raise ValueError("Expected a GPM roundabout direction check")
+    if b"/data/nemesis/epp" in result or (not gpm and b"->cw(" in result):
         raise ValueError("unresolved shared projection settings")
     return result
 
