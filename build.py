@@ -76,6 +76,16 @@ def prepare(sources):
     end = b".field private mNavOn:Z\n"
     files[DIPO] = replace_once(files[DIPO], end + b"E\n", end + field + b"\nE\n")
 
+    # The LX2 PE cluster uses TBT type 8 to end guidance.
+    clear = files[DIPO].partition(b".method private clearRoute()V\n")[2].partition(b".end method")[0]
+    call = (b"    invoke-virtual/range {v0 .. v9}, "
+            b"Lcom/hkmc/cluster/NavigationCluster;->updateTBTInfo(IIFFIIIII)V")
+    if clear.count(call) != 1:
+        raise ValueError("Expected one updateTBTInfo call in DiPO clearRoute")
+    args, rest = clear.split(call)
+    args = replace_once(args, b"    const/4 v1, 0x0\n", b"    const/16 v1, 0x8\n")
+    files[DIPO] = replace_once(files[DIPO], clear, args + call + rest)
+
     gpm = (b"    invoke-static {}, Lcom/mnsoft/navi/b/i;->cV()Z\n\n"
            b"    move-result v0\n\n    if-nez v0, :owns\n\n")
     navi = replace_once(files[NAVI], gpm, b"")

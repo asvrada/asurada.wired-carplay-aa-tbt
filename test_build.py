@@ -67,7 +67,7 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), (SOURCES / TBT / path.relative_to(porter)).read_bytes())
 
         for app, digest in (
-            ("HKMC_DiPO", "77848ad2a8ec00557c71aaf3963e2a06d30a61870624e1db0cb8ce8e8f611aec"),
+            ("HKMC_DiPO", "a956049cced089aabb38bcb03fc93b34245a0c355392a51355e7f8624526d507"),
             ("HKMC_Navi_ExSL", "337cae9142646cf8b82a0fdce7e564bd4cb8a2fd2a23ba27279ac0dc2bab8034"),
         ):
             delta = (porter / f"delta/{app}.delta").read_bytes()
