@@ -21,8 +21,8 @@ This package also conflicts with the following packages and doesn't work if they
 
 ## Installation
 
-1. Open **Releases** on GitHub and download [`asurada.wired-carplay-aa-tbt-0.2.0-usb.zip`](https://github.com/asvrada/asurada.wired-carplay-aa-tbt/releases/download/v0.2.0/asurada.wired-carplay-aa-tbt-0.2.0-usb.zip).
-2. Extract it to the root of a USB drive. You should see `NEMESIS.data` beside `asurada.wired-carplay-aa-tbt-0.2.0.zip`. Leave the inner ZIP intact.
+1. Open **Releases** on GitHub and download [`asurada.wired-carplay-aa-tbt-0.2.1-usb.zip`](https://github.com/asvrada/asurada.wired-carplay-aa-tbt/releases/download/v0.2.1/asurada.wired-carplay-aa-tbt-0.2.1-usb.zip).
+2. Extract it to the root of a USB drive. You should see `NEMESIS.data` beside `asurada.wired-carplay-aa-tbt-0.2.1.zip`. Leave the inner ZIP intact.
 
 See the [NEMESIS package installation guide](https://github.com/xwtk/hmg_nemesis/wiki/Packages#53-install-on-the-unit) for more details.
 

@@ -3,10 +3,10 @@ version=1.3
 id=asurada.wired-carplay-aa-tbt
 name=Wired CarPlay & Android Auto TBT
 type=application
-package-version=0.2.0
+package-version=0.2.1
 short-desc="Show wired CarPlay turns on the instrument cluster."
 detailed-desc="Uses the wired USB CarPlay session for turn arrows and distance. Enable automatically. Android Auto support is WIP."
-changelog="Check installed apps with LivePatch across firmware versions."
+changelog="Clear cluster guidance on route cancellation or USB disconnect."
 os=any
 models=any
 depends=usb-handler@>=1.17.4,!projection.carplay-aa,!projection.turn-by-turn,!enhanced.projection,!enhanced.projection.universal,!carplay.session,!projection.tbt,!wireless.carplay.aa
